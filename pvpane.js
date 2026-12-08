@@ -37,7 +37,7 @@ function paneHtml(){
       '<p class="pv-note"><span class="stamp">'+esc(heureDe(it.r.time))+'</span> <strong>'+esc(it.r.title)+'</strong>'+(it.r.text?'<br>'+esc(it.r.text):'')+'</p>').join("");
     return '<section class="pv-point'+(active?" is-current":"")+(isSub([p.n])?" is-sub":"")+'" id="pv-pt-'+(p.i+1)+'">'+
       '<button type="button" class="pv-point-title" data-pane-point="'+(p.i+1)+'" aria-current="'+(active?"true":"false")+'"><span>'+esc(p.n)+'.</span> '+esc(p.t.replace(/[.;\s]+$/,""))+'</button>'+
-      (items||(active?'<p class="meta">Les propositions, votes et interventions consignés s’afficheront ici.</p>':''))+
+      (/^appel/.test(normalize(p.t))?appelCompact():'')+(items||(active&&!/^appel/.test(normalize(p.t))?'<p class="meta">Les propositions, votes et interventions consignés s’afficheront ici.</p>':''))+
       '<label class="pv-free">Notes<textarea rows="'+(active||notes[p.t]?3:1)+'" data-pv-note="'+esc(p.t)+'" placeholder="Ce qui se passe sur ce point">'+esc(notes[p.t]||"")+'</textarea></label></section>';
   }).join("");
   const extra=model.extra.length?'<section class="pv-point"><h3>Entrées sans point</h3>'+model.extra.map(it=>it.type==="res"?resItem(it,null):'<p class="pv-note"><strong>'+esc(it.r.title)+'</strong>'+(it.r.text?'<br>'+esc(it.r.text):'')+'</p>').join("")+'</section>':"";

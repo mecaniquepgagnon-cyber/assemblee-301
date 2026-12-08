@@ -93,3 +93,12 @@ body.split .bar,body.split nav>div,body.split main,body.split footer>div{max-wid
 .roster-row{display:grid;grid-template-columns:1fr 1fr auto;gap:6px;align-items:center;margin:4px 0}
 #guest-form{align-items:end}#guest-form button{align-self:end;margin-bottom:9px}
 @media(max-width:590px){.roster-row{grid-template-columns:1fr 1fr}.roster-row .check{grid-column:1/-1}#guest-form{grid-template-columns:1fr}}
+
+/* v21 · appel dans le volet du PV */
+.pv-appel{margin:6px 10px 8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.ap-count{margin:0 0 6px!important}.ap-list{list-style:none;padding:0;margin:4px 0}
+.ap-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:4px 0;border-bottom:1px solid #eef2f4}
+.ap-row.is-present .ap-name{color:#19634d}.ap-row.is-absent .ap-name,.ap-row.is-avise .ap-name{color:#b3261e}
+.ap-name{flex:1;min-width:140px;font-weight:650;display:grid}.ap-name small{font-weight:400;color:var(--muted);font-size:.82rem}
+.ap-row .appel-btns button{min-height:34px;padding:4px 12px}.ap-avise{margin:0;font-size:.88rem}
+.ap-sub{margin:10px 0 2px!important}.ap-guest{display:grid;grid-template-columns:1fr 1fr auto;gap:6px;margin:6px 0 10px}.ap-guest input{padding:6px 8px}

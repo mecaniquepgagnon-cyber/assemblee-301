@@ -41,12 +41,29 @@ function appelPage(){
    '<div class="bar-actions"><button class="secondary small" type="button" data-appel-all>Tous présents</button><button class="link small" type="button" data-appel-clear>Tout décocher</button></div></div>'+
    '<ol class="appel-list">'+rows+'</ol>'+
    '<h2>Invités</h2>'+(guests.length?'<ul class="appel-list">'+guests.map(g=>'<li class="appel-row"><label class="check"><input type="checkbox" data-guest="'+esc(g.id)+'" data-saved="'+g.saved+'"'+(g.present?" checked":"")+'> <span><strong>'+esc(g.nom)+'</strong>'+(g.titre?'<small>'+esc(g.titre)+'</small>':'')+'</span></label>'+(g.saved?'':'<button class="link small" type="button" data-guest-keep="'+esc(g.id)+'">Garder dans ma liste</button>')+'</li>').join("")+'</ul>':hint("Aucun invité pour l’instant."))+
-   '<form id="guest-form" class="cols"><label>Nom de l’invité<input name="nom" required maxlength="80" autocomplete="off"></label><label>Titre ou organisation<input name="titre" maxlength="100" placeholder="Ex. conseiller SCFP" autocomplete="off"></label><button class="secondary">Ajouter l’invité</button></form>'+
+   '<form id="guest-form" class="guest-form cols"><label>Nom de l’invité<input name="nom" required maxlength="80" autocomplete="off"></label><label>Titre ou organisation<input name="titre" maxlength="100" placeholder="Ex. conseiller SCFP" autocomplete="off"></label><button class="secondary">Ajouter l’invité</button></form>'+
    '<div class="shelf"><button class="primary" type="button" data-appel-log>Consigner l’appel au journal</button></div>'+
    fold("Modifier la liste des dirigeants",'<form id="roster-form">'+r.ce.map((m,i)=>'<div class="roster-row"><input name="poste-'+i+'" value="'+esc(m.poste)+'" aria-label="Poste"><input name="nom-'+i+'" value="'+esc(m.nom)+'" placeholder="Nom" aria-label="Nom"><label class="check"><input type="checkbox" name="vacant-'+i+'"'+(m.vacant?" checked":"")+'> Vacant</label></div>').join("")+
      hint("Les noms restent sur cet appareil et dans ta copie de sauvegarde. Ils ne sont jamais publiés sur GitHub.")+
      (r.invites.length?'<h3>Invités gardés</h3>'+r.invites.map(g=>'<p>'+esc(g.nom)+(g.titre?" · "+esc(g.titre):"")+' <button class="link danger small" type="button" data-guest-forget="'+esc(g.id)+'">Retirer</button></p>').join(""):"")+
      '<button class="primary">Enregistrer la liste</button></form>');
+}
+function appelCompact(){
+  const r=roster(),a=appelState(),c=appelCounts(),ceInst=["CE","CEE"].includes(current().id);
+  const rows=r.ce.filter(m=>!m.vacant).map(m=>{
+    const st=a.members[m.id]||"",abs=["absent","avise"].includes(st);
+    return '<li class="ap-row'+(st?" is-"+st:"")+'"><span class="ap-name">'+esc(m.nom||m.poste)+(m.nom?'<small>'+esc(m.poste)+'</small>':'')+'</span>'+
+      '<span class="appel-btns"><button type="button" data-appel="'+esc(m.id)+'" data-st="present" aria-pressed="'+(st==="present")+'">P</button><button type="button" data-appel="'+esc(m.id)+'" data-st="absent" aria-pressed="'+abs+'">A</button></span>'+
+      (abs?'<label class="check ap-avise"><input type="checkbox" data-avise="'+esc(m.id)+'"'+(st==="avise"?" checked":"")+'> avisée</label>':'')+'</li>';
+  }).join("");
+  const guests=[...r.invites.map(g=>({...g,saved:true,present:!!a.invites[g.id]})),...a.extra.map(g=>({...g,saved:false}))];
+  return '<div class="pv-appel"><p class="ap-count"><strong>'+c.present+'</strong> présents · <strong>'+c.absent+'</strong> absents · '+c.pending+' à cocher'+(ceInst?' · <span class="'+(c.present>=c.quorum?"ok-note":"todo")+'">quorum '+c.quorum+' '+(c.present>=c.quorum?"atteint":"non atteint")+'</span>':'')+'</p>'+
+    '<div class="bar-actions"><button class="secondary small" type="button" data-appel-all>Tous présents</button><a class="link small" href="#appel">Liste des dirigeants</a></div>'+
+    (r.ce.some(m=>m.nom)?'':'<p class="meta">Inscris d’abord les noms dans « Liste des dirigeants ».</p>')+
+    '<ul class="ap-list">'+rows+'</ul>'+
+    '<p class="ap-sub"><strong>Invités</strong></p>'+(guests.length?'<ul class="ap-list">'+guests.map(g=>'<li class="ap-row"><label class="check"><input type="checkbox" data-guest="'+esc(g.id)+'" data-saved="'+g.saved+'"'+(g.present?" checked":"")+'> '+esc(g.nom)+(g.titre?' <small>'+esc(g.titre)+'</small>':'')+'</label></li>').join("")+'</ul>':'')+
+    '<form class="guest-form ap-guest"><input name="nom" required maxlength="80" placeholder="Nom de l’invité" aria-label="Nom de l’invité" autocomplete="off"><input name="titre" maxlength="100" placeholder="Titre" aria-label="Titre" autocomplete="off"><button class="secondary small">Ajouter</button></form>'+
+    '<button class="primary small" type="button" data-appel-log>Consigner l’appel au journal</button></div>';
 }
 function logAppel(){
   const s=appelSummary(),c=appelCounts();
@@ -75,6 +92,6 @@ document.addEventListener("change",e=>{
 });
 document.addEventListener("submit",e=>{
   const f=e.target;
-  if(f.id==="guest-form"){e.preventDefault();e.stopImmediatePropagation();const v=Object.fromEntries(new FormData(f));if(!v.nom.trim())return;const a=appelState();a.extra.push({id:crypto.randomUUID(),nom:v.nom.trim(),titre:v.titre.trim(),present:true});saveAppel(a);render();}
+  if(f.matches(".guest-form")){e.preventDefault();e.stopImmediatePropagation();const v=Object.fromEntries(new FormData(f));if(!v.nom.trim())return;const a=appelState();a.extra.push({id:crypto.randomUUID(),nom:v.nom.trim(),titre:v.titre.trim(),present:true});saveAppel(a);render();}
   if(f.id==="roster-form"){e.preventDefault();e.stopImmediatePropagation();const v=Object.fromEntries(new FormData(f)),r=roster();r.ce=r.ce.map((m,i)=>({...m,poste:(v["poste-"+i]||m.poste).trim(),nom:(v["nom-"+i]||"").trim(),vacant:!!v["vacant-"+i]}));save("roster",r);toast("Liste des dirigeants enregistrée.");render();}
 },true);
