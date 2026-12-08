@@ -94,9 +94,9 @@ function openSeance(id){
 function archiveJournal(){
   const s=activeSeance();
   const archives=byAssembly("archives",[]);
-  archives.unshift({time:new Date().toISOString(),seance:s||null,agenda:agendaActive(),rows:byAssembly("journal",[]),notes:byAssembly("notes",""),drafts:readDrafts(),checks:byAssembly("checked",[])});
+  archives.unshift({time:new Date().toISOString(),seance:s||null,agenda:agendaActive(),rows:byAssembly("journal",[]),notes:byAssembly("notes",""),notesPoints:byAssembly("notesPoints",{}),drafts:readDrafts(),checks:byAssembly("checked",[])});
   if(!saveAssembly("archives",archives))return false;
-  for(const [k,v] of Object.entries({journal:[],notes:"",checked:[],active:0,textes:{},interrompu:"",feedback:"",avantPause:"",amended:false,pointsContext:{},ajournementQuestion:null,procedure:{},seanceActive:""}))saveAssembly(k,v);
+  for(const [k,v] of Object.entries({journal:[],notes:"",notesPoints:{},checked:[],active:0,textes:{},interrompu:"",feedback:"",avantPause:"",amended:false,pointsContext:{},ajournementQuestion:null,procedure:{},seanceActive:""}))saveAssembly(k,v);
   if(s)upsertSeance({id:s.id,statut:"terminee"});
   if(localRule?.assembly===instance.value)changeRule(null);
   setPhase("");
@@ -269,11 +269,27 @@ function decisionResult(r){
   if(/adopt|consenti|renvers|fondoui|amoui|suboui/.test(t))return "Adopté.";
   return "";
 }
-function pvDocx({meta,agenda,rows,notes,drafts}){
+const isResolution=r=>r.kind==="Décision"||(r.kind==="Étape confirmée"&&["main","amend","sub","renvoi","prealable","appel"].includes(r.target));
+function pvModel(agenda,rows,prefix){
+  const chrono=rows.slice().reverse().filter(r=>r.kind!=="Correction au PV");
+  const points=agenda.map(([n,t],i)=>({n:n||String(i+1),t,i,items:[]}));
+  const extra=[];
+  for(const r of chrono){
+    const p=points.find(x=>x.t===r.point);
+    const item={r,type:isResolution(r)?"res":r.kind==="Intervention"?"int":"note"};
+    if(item.type==="res"){item.lib=(r.pvText??(r.text||r.title)??"").replace(/[.\s]+$/,"");item.res=r.pvResult!==undefined?r.pvResult:decisionResult(r);}
+    (p?p.items:extra).push(item);
+  }
+  let k=0;
+  for(const it of [...points.flatMap(p=>p.items),...extra])if(it.type==="res")it.no=prefix+"-"+String(++k).padStart(2,"0");
+  return {points,extra,chrono};
+}
+const pvPrefix=meta=>meta.inst+"-"+meta.date.slice(2).replace(/-/g,"");
+function pvDocx({meta,agenda,rows,notes,drafts,notesPoints}){
   const F='<w:rFonts w:ascii="Arial Narrow" w:hAnsi="Arial Narrow" w:cs="Arial"/>';
   const run=(t,{b=false,sz=24,color=""}={})=>String(t).split("\n").map((part,i)=>(i?'<w:r><w:br/></w:r>':'')+'<w:r><w:rPr>'+F+(b?'<w:b/>':'')+(color?'<w:color w:val="'+color+'"/>':'')+'<w:sz w:val="'+sz+'"/></w:rPr><w:t xml:space="preserve">'+xmlEsc(part)+'</w:t></w:r>').join("");
   const para=(runs,{after=120,jc="both",ind=0,keep=false}={})=>'<w:p><w:pPr>'+(keep?'<w:keepNext/>':'')+'<w:spacing w:after="'+after+'"/>'+(ind?'<w:ind w:left="'+ind+'"/>':'')+'<w:jc w:val="'+jc+'"/></w:pPr>'+runs+'</w:p>';
-  const prefix=meta.inst+"-"+meta.date.slice(2).replace(/-/g,"");
+  const prefix=pvPrefix(meta);
   const body=[];
   body.push(para(run("BROUILLON",{b:true,color:"C00000"}),{jc:"right"}));
   body.push(para(run(("Procès-verbal de l’"+instName(meta.inst)+(meta.lieu?", tenue au "+meta.lieu:"")+", en date du "+dateLong(meta.date)+(meta.heure?", à "+heureFr(meta.heure):"")).toUpperCase(),{b:true,sz:28}),{after:240}));
@@ -283,31 +299,29 @@ function pvDocx({meta,agenda,rows,notes,drafts}){
   body.push(para(run("Points à l’ordre du jour :",{b:true}),{after:120}));
   agenda.forEach(([n,t],i)=>body.push(para(run((n||i+1)+". "+t.replace(/[.;\s]+$/,"")+(i===agenda.length-1?".":" ;")),{after:40,ind:/\./.test(n)?720:360})));
   body.push(para("",{after:240}));
-  const chrono=rows.slice().reverse();
-  let k=0;
-  agenda.forEach(([n,t],i)=>{
-    body.push(para(run((n||i+1)+". "+t.replace(/[.;\s]+$/,""),{b:true}),{after:120,keep:true}));
-    const here=chrono.filter(r=>r.point===t);
-    for(const r of here){
-      const decision=r.kind==="Décision"||(r.kind==="Étape confirmée"&&["main","amend","sub","renvoi","prealable","appel"].includes(r.target));
-      if(decision){
-        k++;const no=prefix+"-"+String(k).padStart(2,"0");
-        const lib=(r.text||r.title||"[libellé]").replace(/[.\s]+$/,"");
-        body.push(para(run(no+" ",{b:true})+run("Il est proposé que "+lib+"."),{after:80}));
+  const model=pvModel(agenda,rows,prefix);
+  const chrono=model.chrono;
+  for(const p of model.points){
+    body.push(para(run(p.n+". "+p.t.replace(/[.;\s]+$/,""),{b:true}),{after:120,keep:true}));
+    for(const it of p.items){
+      const r=it.r;
+      if(it.type==="res"){
+        body.push(para(run(it.no+" ",{b:true})+run("Il est proposé que "+(it.lib||"[libellé]")+"."),{after:80}));
         body.push(para(run("Proposé : ",{b:true})+run(r.proposeur||"________________"),{after:40,ind:360}));
         body.push(para(run("Appuyé : ",{b:true})+run(r.appuyeur||"________________"),{after:40,ind:360}));
-        const res=decisionResult(r);
-        body.push(para(res?run(res,{b:true}):run("[Adopté ou rejeté]",{b:true,color:"C00000"}),{after:80,ind:360}));
-        body.push(para(run(res==="Rejeté."?"La proposition est rejetée.":"Est résolu que "+lib+"."),{after:200}));
-      }else if(r.kind==="Intervention"){
+        body.push(para(it.res?run(it.res,{b:true}):run("[Adopté ou rejeté]",{b:true,color:"C00000"}),{after:80,ind:360}));
+        body.push(para(run(it.res==="Rejeté."?"La proposition est rejetée.":"Est résolu que "+(it.lib||"[libellé]")+"."),{after:200}));
+      }else if(it.type==="int"){
         body.push(para(run(r.speaker+(r.position?" ("+r.position.toLowerCase()+")":"")+" : ",{b:true})+run(r.text||"intervient."),{after:80,jc:"left",ind:360}));
       }else{
         body.push(para(run(heureDe(r.time)+" · "+r.title,{b:true})+(r.text?run("\n"+r.text):"")+((r.owner||r.due)?run("\nResponsable : "+(r.owner||"—")+(r.due?" · Échéance : "+r.due:"")):""),{after:160,jc:"left"}));
       }
     }
-    if(drafts?.[i+1]){const d=drafts[i+1];for(const f of ["main","amend","sub"])if(d[f])body.push(para(run(draftFields[f]+" : ",{b:true})+run(d[f]),{after:120,ind:360}));}
-  });
-  const sans=chrono.filter(r=>!agenda.some(([,t])=>t===r.point));
+    const note=(notesPoints||{})[p.t];
+    if(note&&note.trim())body.push(para(run(note.trim()),{after:160,jc:"left"}));
+    if(drafts?.[p.i+1]){const d=drafts[p.i+1];for(const f of ["main","amend","sub"])if(d[f]&&!p.items.some(it=>it.type==="res"))body.push(para(run(draftFields[f]+" : ",{b:true})+run(d[f]),{after:120,ind:360}));}
+  }
+  const sans=model.extra.map(it=>it.r);
   if(sans.length){body.push(para(run("Entrées sans point à l’ordre du jour",{b:true}),{after:120}));sans.forEach(r=>body.push(para(run(when(r.time)+" · "+r.title,{b:true})+(r.text?run("\n"+r.text):""),{after:160,jc:"left"})));}
   const mandats=chrono.filter(r=>r.kind==="Mandat");
   if(mandats.length){body.push(para(run("Mandats et suivis",{b:true}),{after:120}));mandats.forEach(r=>body.push(para(run("• "+r.title+(r.owner?" · "+r.owner:"")+(r.due?" · "+r.due:"")+(r.done?" · terminé":"")),{after:60,ind:360})));}
@@ -356,11 +370,11 @@ function seanceText(meta,agenda,rows,notes){
 }
 function currentExport(){
   const s=activeSeance(),rows=byAssembly("journal",[]);
-  return {meta:seanceMeta(s,rows),agenda:agendaActive(),rows,notes:byAssembly("notes",""),drafts:readDrafts()};
+  return {meta:seanceMeta(s,rows),agenda:agendaActive(),rows,notes:byAssembly("notes",""),drafts:readDrafts(),notesPoints:byAssembly("notesPoints",{})};
 }
 function archiveExport(i){
   const ar=byAssembly("archives",[])[i];if(!ar)return null;
-  return {meta:seanceMeta(ar.seance,ar.rows),agenda:ar.agenda||agendaActive(),rows:ar.rows||[],notes:ar.notes||"",drafts:ar.drafts||{}};
+  return {meta:seanceMeta(ar.seance,ar.rows),agenda:ar.agenda||agendaActive(),rows:ar.rows||[],notes:ar.notes||"",drafts:ar.drafts||{},notesPoints:ar.notesPoints||{}};
 }
 async function shareText(text){
   try{if(navigator.share){await navigator.share({title:"Assemblée 301",text});return;}}catch(e){if(e?.name==="AbortError")return;}

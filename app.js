@@ -280,6 +280,7 @@ function render(focus=false){
  view.querySelector('.stage-picker [aria-pressed="true"]')?.scrollIntoView({block:"nearest",inline:"center"});
  const pause=byAssembly("avantPause","");
  if(page==="direct"&&phase.value==="paused"&&pause&&pause!=="paused"&&Object.hasOwn(stageActions,pause))view.querySelector(".now").insertAdjacentHTML("beforeend",'<button class="secondary" data-restart>Quorum vérifié · reprendre les travaux</button>');
+ renderPane();
  if(focus){const heading=view.querySelector("h1,h2");if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}window.scrollTo(0,0);}
 }
 function rememberQuestion(q){

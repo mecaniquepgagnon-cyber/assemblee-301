@@ -21,7 +21,7 @@
     },2500);
     channel.port1.onmessage=({data})=>{
       clearTimeout(timer);channel.port1.close();
-      ready=data?.ready===true&&data.version==="assemblee-301-v18";initialized=true;render();
+      ready=data?.ready===true&&data.version==="assemblee-301-v19";initialized=true;render();
     };
     worker.postMessage("offline-status",[channel.port2]);
   }
