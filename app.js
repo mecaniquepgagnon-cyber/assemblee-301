@@ -68,7 +68,7 @@ const stageActions={
  closed:[["Préparer un avis de motion","I09"],["Corriger le procès-verbal","I17"],["Revoir une décision","revenir"]]};
 const byAssembly=(k,def)=>load(k+"."+instance.value,def);
 const saveAssembly=(k,v)=>save(k+"."+instance.value,v);
-const agenda=()=>DATA.orders[current().order];
+const agenda=()=>agendaActive();
 const pointName=()=>agenda()[contextByAssembly(instance.value)-1]?.[1]||"Sans point sélectionné";
 const when=d=>new Date(d).toLocaleString("fr-CA",{dateStyle:"short",timeStyle:"short"});
 const lead=(title,desc="")=>'<div class="lead"><h1 tabindex="-1">'+esc(title)+'</h1>'+(desc?'<p>'+esc(desc)+'</p>':'')+'</div>';
@@ -82,15 +82,21 @@ const switchRole=()=>'<div class="role-switch" role="group" aria-label="Point de
 const official=(file,label)=>'<a href="./'+file+'.pdf" target="_blank" rel="noopener">'+esc(label)+'</a>';
 const phaseButton=()=>'<button class="secondary" data-context>Instance et point à l’ordre du jour</button>';
 function go(path){if(location.hash==="#"+path)render();else location.hash=path;}
-function routeInfo(){const [raw,id=""]=location.hash.slice(1).split("/");const aliases={question:"recherche",micro:"direct",repertoire:"catalogue",seance:"preparer"};return [aliases[raw]||raw||"accueil",id];}
+function routeInfo(){const [raw,id=""]=location.hash.slice(1).split("/");const aliases={question:"recherche",micro:"direct",repertoire:"catalogue"};return [aliases[raw]||raw||"accueil",id];}
 function searchBox(onSearch=false){return '<form data-search><label for="query">Que veux-tu faire ou que dit le membre ?</label><div class="query"><input type="search" id="query" autocomplete="off" maxlength="350" placeholder="Ex. Envoyer ça au comité" value="'+esc(onSearch?searchText:"")+'"><button class="primary">Chercher</button></div></form>';}
 function context(){
- const ctxBtn=$("context-open");ctxBtn.innerHTML='<span class="ctx-inst">'+esc(current().name)+'</span><span class="ctx-phase">'+esc(phase.value?phaseLabel():"Choisir l’étape")+'</span>';ctxBtn.dataset.state=phase.value?"set":"unset";ctxBtn.setAttribute("aria-label","Contexte : "+current().name+", "+(phase.value?phaseLabel():"étape à choisir")+". Changer");
+ const ctxBtn=$("context-open");const sa=activeSeance();ctxBtn.innerHTML='<span class="ctx-inst">'+esc(current().name)+(sa?" · "+esc(dateCourt(sa.date)):"")+'</span><span class="ctx-phase">'+esc(phase.value?phaseLabel():"Choisir l’étape")+'</span>';ctxBtn.dataset.state=phase.value?"set":"unset";ctxBtn.setAttribute("aria-label","Contexte : "+current().name+", "+(phase.value?phaseLabel():"étape à choisir")+". Changer");
  $("point").innerHTML='<option value="0">Aucun point sélectionné</option>'+agenda().map(([n,t],i)=>'<option value="'+(i+1)+'">'+esc(n+" · "+t)+'</option>').join("");
  $("point").value=String(contextByAssembly(instance.value));
  updateVoteContext();
 }
-function home(){return '<div class="hero">'+lead("Mon assemblée")+searchBox()+'</div><div class="desks">'+[
+function seanceBanner(){
+ const s=activeSeance();
+ const next=seances().filter(x=>x.statut!=="terminee"&&x.date>=fileDate()).sort((a,b)=>a.date.localeCompare(b.date))[0];
+ if(s)return '<a class="row seance-banner is-active" href="#seance/'+esc(s.id)+'"><small>Séance ouverte</small><strong>'+esc(s.titre||instName(s.inst))+'</strong><small>'+esc([dateLong(s.date),s.heure,s.lieu].filter(Boolean).join(" · "))+'</small></a>';
+ return '<a class="row seance-banner" href="#seances"><small>'+(next?"Prochaine séance : "+esc(instName(next.inst)+", "+dateLong(next.date)):"Aucune séance ouverte")+'</small><strong>Planifier ou ouvrir une séance</strong></a>';
+}
+function home(){return seanceBanner()+'<div class="hero">'+lead("Mon assemblée")+searchBox()+'</div><div class="desks">'+[
  ["Préparer","Vérifier la convocation, le quorum et l’ordre du jour.","preparer"],
  ["Piloter","Choisir un geste ou répondre à une intervention.","direct"],
  ["Faire le suivi","Retrouver les décisions et les mandats à exécuter.","suivi"]].map(([n,d,k])=>row(n,k,d)).join("")+'</div>'+
@@ -100,11 +106,11 @@ function checkRow(i,t,p,s,id,point){
   const checked=byAssembly("checked",[]).includes(i);
   return '<div class="task">'+fold(t,'<h3>Présidence</h3><p>'+esc(p)+'</p><h3>Secrétaire archiviste</h3><p>'+esc(s)+'</p>'+row("Consulter la procédure","fiche/"+id)+(point?'<button class="primary" data-point="'+point+'">Piloter ce point</button>':'')+'<label class="check"><input type="checkbox" data-step="'+i+'" '+(checked?"checked":"")+'>Étape faite</label>')+'<span class="tick" aria-label="'+(checked?"Étape faite":"À faire")+'">'+(checked?"✓":"")+'</span></div>';
 }
-function prepare(){const a=current();return lead("Préparer l’assemblée",a.name)+'<section class="paper">'+
+function prepare(){const a=current();const s=activeSeance();return lead("Préparer l’assemblée",a.name+(s?" · "+dateLong(s.date):""))+'<div class="shelf">'+(s?row("Modifier la séance et importer l’ordre du jour","seance/"+s.id,[s.heure,s.lieu].filter(Boolean).join(" · ")||"Avis de convocation Word ou PDF"):row("Planifier ou ouvrir une séance","seances","Type, date, heure, lieu et ordre du jour"))+'</div>'+'<section class="paper">'+
  fold("Convocation et mandat","<h3>Convocation</h3><p>"+esc(a.notice)+"</p><h3>Compétence</h3><p>"+esc(a.mandate)+"</p>"+hint("S&R du 301 · art. "+a.ref),true)+
  fold("Quorum et personnes habilitées","<p>"+esc(quorumRule(a))+"</p><p>"+esc(a.voters)+"</p>"+row("Vérifier le quorum","fiche/I10"))+
  fold("Contrôles avant l’ouverture",DATA.opening.map(([t,p,s],i)=>checkRow(i,t,p,s,["I18","I14","I10","I16"][i])).join(""))+'</section>'+
- '<h2>Ordre du jour</h2>'+hint("Article "+a.order+" · Ouvre le point que tu veux préparer.")+(a.id.startsWith("C")?"":hint("Vérifier aussi la concordance avec l’annexe B.6.1 du SCFP, dont la reconnaissance du territoire et l’Énoncé sur l’égalité, ainsi que toute dérogation approuvée applicable."))+'<div class="paper">'+agenda().map(([n,t],i)=>checkRow(DATA.opening.length+i,n+". "+t,...agendaRoles(t),agendaMotion(t),i+1)).join("")+'</div>';}
+ '<h2>Ordre du jour</h2>'+hint((s?.agenda?.length?"Ordre du jour importé pour cette séance":"Article "+a.order)+" · Ouvre le point que tu veux préparer.")+(a.id.startsWith("C")?"":hint("Vérifier aussi la concordance avec l’annexe B.6.1 du SCFP, dont la reconnaissance du territoire et l’Énoncé sur l’égalité, ainsi que toute dérogation approuvée applicable."))+'<div class="paper">'+agenda().map(([n,t],i)=>checkRow(DATA.opening.length+i,n+". "+t,...agendaRoles(t),agendaMotion(t),i+1)).join("")+'</div>';}
 function stagePicker(stage){
  return '<div class="stage-picker" role="group" aria-label="Étape en cours">'+[...phase.options].filter(o=>o.value).map(o=>'<button type="button" data-stage-pick="'+o.value+'" aria-pressed="'+(o.value===stage)+'">'+esc(o.text)+'</button>').join("")+'</div>';
 }
@@ -185,9 +191,13 @@ function articlePage(k){if(!Object.hasOwn(localArticles,k))return sources();
  return backLink()+lead("Article "+k,"Statuts et règlements du 301 · Texte de référence")+'<div class="paper statute">'+esc(localArticles[k])+'</div>'+official("301","Ouvrir le document intégral")+(related.length?"<h2>Interventions liées</h2>"+actions(related.map(id=>[nameOf(id),id])):"");
 }
 function addEntry(entry){
- const rows=byAssembly("journal",[]), id=crypto.randomUUID();
- rows.unshift({id,time:new Date().toISOString(),point:pointName(),...entry});
- return saveAssembly("journal",rows)?id:null;
+ const rows=byAssembly("journal",[]), id=crypto.randomUUID(), prev=rows[0];
+ if(prev&&prev.title===entry.title&&(prev.text||"")===(entry.text||"")&&prev.kind===entry.kind&&Date.now()-new Date(prev.time).getTime()<15000){toast("Déjà consigné il y a quelques secondes.");return null;}
+ const snap=snapshotAssembly();
+ rows.unshift({id,time:new Date().toISOString(),point:pointName(),seance:activeSeance()?.id||"",...entry});
+ if(!saveAssembly("journal",rows))return null;
+ lastUndo=snap;toast("Consigné : "+entry.title,true);
+ return id;
 }
 function confirmStep(raw,label){
  const error=resultBlock(raw);
@@ -242,7 +252,7 @@ function resumeMeeting(){
  go(procedureState().appeal?"fiche/I10":"direct");
 }
 function journalHtml(rows,readonly=false){
- return rows.length?rows.map(r=>'<article class="entry"><div class="stamp">'+esc(when(r.time))+' · '+esc(r.point)+'</div><h3>'+esc(r.title)+'</h3>'+(r.text?'<p>'+esc(r.text)+'</p>':'')+(r.owner||r.due?hint([r.owner,r.due].filter(Boolean).join(" · ")):"")+(r.kind==="Mandat"?(readonly?hint(r.done?"Terminé":"À faire"):'<label class="check"><input type="checkbox" data-done="'+esc(r.id)+'" '+(r.done?"checked":"")+'>Mandat terminé</label>'):"")+'</article>').join(""):hint("Les décisions et mandats consignés pendant la séance apparaissent ici.");
+ return rows.length?rows.map(r=>'<article class="entry"><div class="stamp">'+esc(when(r.time))+' · '+esc(r.point)+'</div><h3>'+esc(r.title)+'</h3>'+(r.text?'<p>'+esc(r.text)+'</p>':'')+(r.owner||r.due?hint([r.owner,r.due].filter(Boolean).join(" · ")):"")+(r.kind==="Mandat"?(readonly?hint(r.done?"Terminé":"À faire"):'<label class="check"><input type="checkbox" data-done="'+esc(r.id)+'" '+(r.done?"checked":"")+'>Mandat terminé</label>'):"")+(readonly?"":'<button type="button" class="link danger small" data-del-entry="'+esc(r.id)+'">Supprimer</button>')+'</article>').join(""):hint("Les décisions et mandats consignés pendant la séance apparaissent ici.");
 }
 function historical(){
  const list=histories.filter(h=>h.assembly===instance.value);
@@ -254,15 +264,15 @@ function follow(){
  '<div class="paper">'+fold("Consigner une décision ou un mandat",'<form id="entry-form"><label>Type<select name="kind"><option>Décision</option><option>Mandat</option><option>Note au procès-verbal</option><option>Rectification documentaire</option></select></label><label>Décision, action ou rectification<textarea name="title" required maxlength="2500"></textarea></label><label>Pour une rectification, heure ou moment réel</label><input aria-label="Moment réel" name="moment" maxlength="100"><label>Pour une rectification, source du relevé</label><input aria-label="Source du relevé" name="provenance" maxlength="350"><p id="entry-status" role="status"></p><div class="cols"><label>Responsable<input name="owner" maxlength="100"></label><label>Échéance<input type="date" name="due"></label></div><button class="primary">Consigner</button></form>',!rows.length)+'</div>'+
  '<h2>Journal de séance</h2>'+journalHtml(rows)+fold("Notes du secrétaire archiviste",'<label>Notes conservées sur cet appareil<textarea id="notes" maxlength="20000">'+esc(notes)+'</textarea></label>')+
  fold("Contrôles de clôture",DATA.closing.map(([t,p,s],i)=>checkRow(DATA.opening.length+agenda().length+i,t,p,s,["V01","M15","I17"][i])).join(""))+
- fold("Séances précédentes ("+archives.length+")",archives.map(s=>fold(when(s.time),journalHtml(s.rows,true)+(s.notes?'<p>'+esc(s.notes)+'</p>':"")+Object.entries(s.drafts||{}).map(([n,d])=>fold(agenda()[Number(n)-1]?.[1]||"Textes sans point",Object.entries(d).map(([k,v])=>'<p><strong>'+esc(draftFields[k]||k)+'</strong> '+esc(v)+'</p>').join(""))).join(""))).join("")||hint("Aucune séance archivée."))+
- fold("Questions enregistrées",historical())+'<div class="shelf"><button class="secondary" data-new>Archiver et commencer une nouvelle séance</button></div>';
+ fold("Séances précédentes ("+archives.length+")",archives.map((s,ai)=>fold((s.seance?(s.seance.titre||dateLong(s.seance.date))+" · ":"")+"archivée le "+when(s.time),archiveTools(ai)+journalHtml(s.rows,true)+(s.notes?'<p>'+esc(s.notes)+'</p>':"")+Object.entries(s.drafts||{}).map(([n,d])=>fold((s.agenda||agenda())[Number(n)-1]?.[1]||"Textes sans point",Object.entries(d).map(([k,v])=>'<p><strong>'+esc(draftFields[k]||k)+'</strong> '+esc(v)+'</p>').join(""))).join(""))).join("")||hint("Aucune séance archivée."))+
+ fold("Questions enregistrées",historical())+exportPanel()+'<div class="shelf"><button class="secondary" data-new>Terminer et archiver la séance</button></div>';
 }
 let activeRoute="",previousRoutes=[];
 function render(focus=false){
  context();
  const [page,id]=routeInfo();
- const pages={accueil:home,preparer:prepare,direct:pilot,suivi:follow,recherche:searchPage,catalogue:catalogue,possibles:()=>catalogue(true),tactique:tactics,presidence:()=>chairPage(id),seuil:()=>votePage(id),sources,article:()=>articlePage(id),fiche:()=>card(id),historique:()=>lead("Questions enregistrées")+historical()};
- const active={seuil:"direct",presidence:"direct",fiche:"direct",tactique:"direct",possibles:"direct",historique:"suivi",article:"sources",catalogue:"recherche"}[page]||page;
+ const pages={seances:seancesPage,seance:()=>seancePage(id),accueil:home,preparer:prepare,direct:pilot,suivi:follow,recherche:searchPage,catalogue:catalogue,possibles:()=>catalogue(true),tactique:tactics,presidence:()=>chairPage(id),seuil:()=>votePage(id),sources,article:()=>articlePage(id),fiche:()=>card(id),historique:()=>lead("Questions enregistrées")+historical()};
+ const active={seances:"preparer",seance:"preparer",seuil:"direct",presidence:"direct",fiche:"direct",tactique:"direct",possibles:"direct",historique:"suivi",article:"sources",catalogue:"recherche"}[page]||page;
  document.querySelectorAll("header a, nav a").forEach(el=>{if(el.hash==="#"+active)el.setAttribute("aria-current","page");else el.removeAttribute("aria-current");});
  view.innerHTML=Object.hasOwn(pages,page)?pages[page]():home();
  if(page==="seuil")describeVoteRule();
@@ -278,12 +288,8 @@ function rememberQuestion(q){
  histories.unshift({id:thread,assembly:instance.value,messages:[{question:q,result,phase:phase.value,date:new Date().toISOString()}]});save("histories",histories);
 }
 function resetMeeting(){
- if(!confirm("Archiver le journal et les textes de cette instance, puis ouvrir une nouvelle séance ?"))return;
- const archives=byAssembly("archives",[]);archives.unshift({time:new Date().toISOString(),rows:byAssembly("journal",[]),notes:byAssembly("notes",""),drafts:readDrafts(),checks:byAssembly("checked",[])});
- if(!saveAssembly("archives",archives))return;
- for(const [k,v] of Object.entries({journal:[],notes:"",checked:[],active:0,textes:{},interrompu:"",feedback:"",avantPause:"",amended:false,pointsContext:{},ajournementQuestion:null,procedure:{}}))saveAssembly(k,v);
- if(localRule?.assembly===instance.value)changeRule(null);
- setPhase("");go("preparer");
+ if(!confirm("Terminer et archiver cette séance (journal, notes et textes), puis repartir à neuf ?"))return;
+ if(archiveJournal()){toast("Séance archivée. Tu la retrouves dans Suivi.");go("seances");}
 }
 function selectPoint(n){
  const old=contextByAssembly(instance.value);

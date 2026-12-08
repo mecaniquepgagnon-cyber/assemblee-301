@@ -27,7 +27,7 @@ function bindChatBridge(){
   const brief=$("chat-brief"), field=$("chat-question");
   function prepare(){
     const question=field.value.trim();
-    const a=current(), active=DATA.orders[a.order][contextByAssembly(a.id)-1];
+    const a=current(), active=agenda()[contextByAssembly(a.id)-1];
     const result=question?advice301(question,a,phase.value,topic):null;
     const first=result?.ids[0]&&byId(result.ids[0]);
     const matching=first?Object.keys(passages).filter(ref=>first.ref.includes(ref)):[];
