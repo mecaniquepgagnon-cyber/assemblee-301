@@ -1,6 +1,6 @@
-const VERSION="assemblee-301-v17";
+const VERSION="assemblee-301-v18";
 const scope=self.registration.scope;
-const files=["index.html","app.css?v=17","data.js?v=15","logic.js","conseil.js?v=7","direct.js?v=7","parcours.js?v=15","guide.js?v=13","articles.js?v=15","presidence.js?v=13","procedure.js?v=15","scrutin.js?v=13","seance.js?v=13","datatools.js?v=17","app.js?v=17","chat.js?v=17","install.js?v=17","timer.js?v=17","app.webmanifest?v=14","pdfjs.js?v=17","pdfjs-worker.js?v=17","301.pdf","scfp.pdf","bourinot.pdf","aide-memoire.pdf","icon-192.png?v=14","icon-512.png?v=14","icon-maskable-512.png?v=14"];
+const files=["index.html","app.css?v=18","data.js?v=15","logic.js","conseil.js?v=7","direct.js?v=7","parcours.js?v=15","guide.js?v=18","articles.js?v=15","presidence.js?v=13","procedure.js?v=15","scrutin.js?v=13","seance.js?v=13","datatools.js?v=18","live.js?v=18","app.js?v=18","chat.js?v=17","install.js?v=18","timer.js?v=18","app.webmanifest?v=14","pdfjs.js?v=17","pdfjs-worker.js?v=17","301.pdf","scfp.pdf","bourinot.pdf","aide-memoire.pdf","icon-192.png?v=14","icon-512.png?v=14","icon-maskable-512.png?v=14"];
 const urls=files.map(name=>new URL(name,scope).href);
 const index=urls[0];
 function contentType(asset){

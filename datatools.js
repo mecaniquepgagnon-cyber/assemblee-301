@@ -60,9 +60,15 @@ const activeSeance=()=>{const id=load("seanceActive."+instance.value,"");const s
 const instName=id=>DATA.instances.find(a=>a.id===id)?.name||id;
 const dateLong=iso=>{if(!iso)return "Date à préciser";const [y,m,d]=iso.split("-").map(Number);return new Date(y,m-1,d).toLocaleDateString("fr-CA",{weekday:"long",day:"numeric",month:"long",year:"numeric"});};
 const dateCourt=iso=>{if(!iso)return "";const [y,m,d]=iso.split("-").map(Number);return new Date(y,m-1,d).toLocaleDateString("fr-CA",{day:"numeric",month:"short"});};
+function statutoryAgenda(inst,date){
+  const a=DATA.instances.find(x=>x.id===inst)||current(),m=date?Number(date.slice(5,7)):0;
+  const list=DATA.orders[a.order].filter(([,t])=>{const q=normalize(t);return !(m&&((/septembre seulement/.test(q)&&m!==9)||(/decembre seulement/.test(q)&&m!==12)));});
+  return list.map(([n,t],i)=>[String(i+1),t.replace(/;?\s*\((assemblée de )?(septembre|décembre) seulement\)\s*;?/i,"").replace(/\s*\((assemblée de )?(septembre|décembre) seulement\)/i,"")]);
+}
 function agendaActive(){
   const s=activeSeance();
-  return s?.agenda?.length?s.agenda:DATA.orders[current().order];
+  if(s?.agenda?.length)return s.agenda;
+  return s?statutoryAgenda(s.inst,s.date):DATA.orders[current().order];
 }
 function upsertSeance(data){
   const list=seances(),i=list.findIndex(s=>s.id===data.id);
@@ -124,7 +130,7 @@ function seancePage(id){
   const s=seanceById(id);
   if(!s)return lead("Séance introuvable")+row("Voir les séances","seances");
   const order=DATA.instances.find(a=>a.id===s.inst)?.order;
-  const items=(s.agenda?.length?s.agenda:DATA.orders[order]).map(([,t])=>t).join("\n");
+  const items=(s.agenda?.length?s.agenda:statutoryAgenda(s.inst,s.date)).map(([,t])=>t).join("\n");
   return backLink()+lead(s.titre||instName(s.inst),dateLong(s.date))+
    '<section class="paper"><form id="seance-edit" data-id="'+esc(s.id)+'"><h2>Détails</h2>'+
    '<label>Type d’assemblée<select name="inst">'+DATA.instances.map(a=>'<option value="'+a.id+'"'+(a.id===s.inst?" selected":"")+'>'+esc(a.name)+'</option>').join("")+'</select></label>'+
@@ -275,12 +281,12 @@ function pvDocx({meta,agenda,rows,notes,drafts}){
   body.push(para(run("Étaient présents :",{b:true}),{after:120}));
   body.push(para(run("[À compléter]",{color:"C00000"}),{after:240,ind:360}));
   body.push(para(run("Points à l’ordre du jour :",{b:true}),{after:120}));
-  agenda.forEach(([n,t],i)=>body.push(para(run((i+1)+". "+t+" ;"),{after:40,ind:360})));
+  agenda.forEach(([n,t],i)=>body.push(para(run((n||i+1)+". "+t.replace(/[.;\s]+$/,"")+(i===agenda.length-1?".":" ;")),{after:40,ind:/\./.test(n)?720:360})));
   body.push(para("",{after:240}));
   const chrono=rows.slice().reverse();
   let k=0;
-  agenda.forEach(([,t],i)=>{
-    body.push(para(run((i+1)+". "+t,{b:true}),{after:120,keep:true}));
+  agenda.forEach(([n,t],i)=>{
+    body.push(para(run((n||i+1)+". "+t.replace(/[.;\s]+$/,""),{b:true}),{after:120,keep:true}));
     const here=chrono.filter(r=>r.point===t);
     for(const r of here){
       const decision=r.kind==="Décision"||(r.kind==="Étape confirmée"&&["main","amend","sub","renvoi","prealable","appel"].includes(r.target));
@@ -288,11 +294,13 @@ function pvDocx({meta,agenda,rows,notes,drafts}){
         k++;const no=prefix+"-"+String(k).padStart(2,"0");
         const lib=(r.text||r.title||"[libellé]").replace(/[.\s]+$/,"");
         body.push(para(run(no+" ",{b:true})+run("Il est proposé que "+lib+"."),{after:80}));
-        body.push(para(run("Proposé : ",{b:true})+run("________________"),{after:40,ind:360}));
-        body.push(para(run("Appuyé : ",{b:true})+run("________________"),{after:40,ind:360}));
+        body.push(para(run("Proposé : ",{b:true})+run(r.proposeur||"________________"),{after:40,ind:360}));
+        body.push(para(run("Appuyé : ",{b:true})+run(r.appuyeur||"________________"),{after:40,ind:360}));
         const res=decisionResult(r);
         body.push(para(res?run(res,{b:true}):run("[Adopté ou rejeté]",{b:true,color:"C00000"}),{after:80,ind:360}));
         body.push(para(run(res==="Rejeté."?"La proposition est rejetée.":"Est résolu que "+lib+"."),{after:200}));
+      }else if(r.kind==="Intervention"){
+        body.push(para(run(r.speaker+(r.position?" ("+r.position.toLowerCase()+")":"")+" : ",{b:true})+run(r.text||"intervient."),{after:80,jc:"left",ind:360}));
       }else{
         body.push(para(run(heureDe(r.time)+" · "+r.title,{b:true})+(r.text?run("\n"+r.text):"")+((r.owner||r.due)?run("\nResponsable : "+(r.owner||"—")+(r.due?" · Échéance : "+r.due:"")):""),{after:160,jc:"left"}));
       }
@@ -324,10 +332,10 @@ function allSessions(){
   return out;
 }
 function xlsxBlob(){
-  const head=["Instance","Séance","Date de la séance","Statut","Date et heure","Point","Type","Titre","Texte","Résultat","Étape","Responsable","Échéance","Terminé"];
+  const head=["Instance","Séance","Date de la séance","Statut","Date et heure","Point","Type","Titre","Texte","Résultat","Étape","Responsable","Échéance","Terminé","Proposé par","Appuyé par","Intervenant","Position"];
   const lines=[head];
   for(const g of allSessions())for(const r of g.rows.slice().reverse())
-    lines.push([instName(g.inst),g.seance?.titre||"",g.seance?.date||"",g.label,when(r.time),r.point||"",r.kind||"",r.title||"",r.text||"",r.result||"",r.stage||"",r.owner||"",r.due||"",r.kind==="Mandat"?(r.done?"Oui":"Non"):""]);
+    lines.push([instName(g.inst),g.seance?.titre||"",g.seance?.date||"",g.label,when(r.time),r.point||"",r.kind||"",r.title||"",r.text||"",r.result||"",r.stage||"",r.owner||"",r.due||"",r.kind==="Mandat"?(r.done?"Oui":"Non"):"",r.proposeur||"",r.appuyeur||"",r.speaker||"",r.position||""]);
   const col=i=>String.fromCharCode(65+i);
   const sheet='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+head.map((h,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+([7,8].includes(i)?50:18)+'" customWidth="1"/>').join("")+'</cols><sheetData>'+
     lines.map((l,ri)=>'<row r="'+(ri+1)+'">'+l.map((v,ci)=>'<c r="'+col(ci)+(ri+1)+'" t="inlineStr"'+(ri===0?' s="1"':'')+'><is><t xml:space="preserve">'+xmlEsc(v)+'</t></is></c>').join("")+'</row>').join("")+'</sheetData>'+(lines.length>1?'<autoFilter ref="A1:'+col(head.length-1)+lines.length+'"/>':'')+'</worksheet>';
@@ -386,13 +394,13 @@ function resetAll(){
 let lastUndo=null;
 function snapshotAssembly(){
   const inst=instance.value,snap={};
-  for(const k of Object.keys(localStorage))if(k.startsWith("a301.")&&(k.endsWith("."+inst)||k==="a301.phase"))snap[k]=localStorage.getItem(k);
+  for(const k of Object.keys(localStorage))if(k.startsWith("a301.")&&(k.endsWith("."+inst)||k==="a301.phase"||k==="a301.seances"))snap[k]=localStorage.getItem(k);
   return {inst,snap};
 }
 function undoLast(){
   if(!lastUndo)return;
   const {inst,snap}=lastUndo;lastUndo=null;
-  for(const k of Object.keys(localStorage))if(k.startsWith("a301.")&&(k.endsWith("."+inst)||k==="a301.phase")&&!(k in snap))localStorage.removeItem(k);
+  for(const k of Object.keys(localStorage))if(k.startsWith("a301.")&&(k.endsWith("."+inst)||k==="a301.phase"||k==="a301.seances")&&!(k in snap))localStorage.removeItem(k);
   for(const [k,v] of Object.entries(snap))localStorage.setItem(k,v);
   instance.value=inst;phase.value=load("phase."+inst,"");
   hideToast();render();toast("Dernière entrée annulée.");

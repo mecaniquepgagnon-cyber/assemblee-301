@@ -91,5 +91,6 @@
   document.addEventListener("click",e=>{if(e.target.closest("[data-timer]")){e.preventDefault();open();}});
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&running){keepAwake(true);paint();}});
   window.timerOpen=open;
+  window.timerNext=()=>{reset();start();};
   paint();
 })();

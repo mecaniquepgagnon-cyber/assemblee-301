@@ -171,11 +171,12 @@ const draftFields={main:"Proposition principale",amend:"Amendement",sub:"Sous-am
 function draftKey(){return "textes."+current().id;}
 function readDrafts(){return load(draftKey(),{})||{};}
 function liveDraftPanel(){
+  return draftsPanelLive();
   const drafts=readDrafts()[contextByAssembly(current().id)]||{};
   return '<details class="guide-detail guide-drafts"><summary>Textes du point en cours</summary><p class="meta">Inscris les libellés à relire au micro. Après un amendement adopté, mets à jour le texte qui sera soumis.</p>'+Object.entries(draftFields).map(([k,l])=>'<label class="field">'+l+'<textarea rows="2" maxlength="6000" data-draft="'+k+'">'+esc(drafts[k]||"")+'</textarea></label>').join("")+'</details>';
 }
 function updateDraft(key,value){
-  if(!Object.hasOwn(draftFields,key))return;
+  if(!/^(main|amend|sub)(By|Sec)?$/.test(key))return;
   const drafts=readDrafts(),point=contextByAssembly(current().id);
   drafts[point]={...drafts[point],[key]:value};save(draftKey(),drafts);
 }

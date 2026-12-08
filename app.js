@@ -110,7 +110,7 @@ function prepare(){const a=current();const s=activeSeance();return lead("Prépar
  fold("Convocation et mandat","<h3>Convocation</h3><p>"+esc(a.notice)+"</p><h3>Compétence</h3><p>"+esc(a.mandate)+"</p>"+hint("S&R du 301 · art. "+a.ref),true)+
  fold("Quorum et personnes habilitées","<p>"+esc(quorumRule(a))+"</p><p>"+esc(a.voters)+"</p>"+row("Vérifier le quorum","fiche/I10"))+
  fold("Contrôles avant l’ouverture",DATA.opening.map(([t,p,s],i)=>checkRow(i,t,p,s,["I18","I14","I10","I16"][i])).join(""))+'</section>'+
- '<h2>Ordre du jour</h2>'+hint((s?.agenda?.length?"Ordre du jour importé pour cette séance":"Article "+a.order)+" · Ouvre le point que tu veux préparer.")+(a.id.startsWith("C")?"":hint("Vérifier aussi la concordance avec l’annexe B.6.1 du SCFP, dont la reconnaissance du territoire et l’Énoncé sur l’égalité, ainsi que toute dérogation approuvée applicable."))+'<div class="paper">'+agenda().map(([n,t],i)=>checkRow(DATA.opening.length+i,n+". "+t,...agendaRoles(t),agendaMotion(t),i+1)).join("")+'</div>';}
+ agendaAddForm()+'<h2>Ordre du jour</h2>'+hint((s?.agenda?.length?"Ordre du jour importé pour cette séance":"Article "+a.order)+" · Ouvre le point que tu veux préparer.")+(a.id.startsWith("C")?"":hint("Vérifier aussi la concordance avec l’annexe B.6.1 du SCFP, dont la reconnaissance du territoire et l’Énoncé sur l’égalité, ainsi que toute dérogation approuvée applicable."))+'<div class="paper">'+agenda().map(([n,t],i)=>checkRow(DATA.opening.length+i,n+". "+t,...agendaRoles(t),agendaMotion(t),i+1)).join("")+'</div>';}
 function stagePicker(stage){
  return '<div class="stage-picker" role="group" aria-label="Étape en cours">'+[...phase.options].filter(o=>o.value).map(o=>'<button type="button" data-stage-pick="'+o.value+'" aria-pressed="'+(o.value===stage)+'">'+esc(o.text)+'</button>').join("")+'</div>';
 }
@@ -120,7 +120,7 @@ function pilot(){const stage=phase.value, feedback=byAssembly("feedback","");
  const chairEntry = guideState.role==="chair" ? '<div class="chair-entry">'+row(chairTitle,"presidence","Choisir quoi dire et qui décide, selon l’étape du débat.")+'</div>' : "";
  return lead("Piloter l’assemblée")+switchRole()+chairEntry+'<div class="now"><p class="eyebrow">Étape en cours · touche pour changer</p>'+stagePicker(stage)+(contextByAssembly(instance.value)?hint(pointName()):"")+phaseButton()+(voteTarget()?hint("Texte mis aux voix : "+voteTexts[voteTarget()]):"")+(procedureState().appeal?row("Appel de conduite en suspens","fiche/I07"):"")+(procedureState().referral?row("Renvoi pendant","fiche/mandatRenvoi"):"")+(procedureState().prealable?row("Question préalable pendante","fiche/resultatPrealable"):"")+(feedback?hint(feedback):"")+(next?row("Traiter maintenant "+(next==="voteFond"?"la principale":"l’amendement"),"fiche/"+next):"")+'</div><h2>'+(guideState.role==="chair"?"Que se passe-t-il ?":"Que puis-je faire ?")+'</h2>'+
  actions(options.map(([n,id])=>[guideState.role==="chair"&&liveLabels[id]?liveLabel(id,"chair"):n,id]))+
- '<div class="shelf"><button class="secondary" type="button" data-timer>Minuteur 2 min</button>'+row("Calculer un seuil de vote","seuil")+row("Orienter ou contrer une action","tactique")+row("Voir les interventions à ce stade","possibles")+row("Traiter une interruption","fiche/incident")+'</div>'+liveDraftPanel();}
+ speakersPanel()+'<div class="shelf"><button class="secondary" type="button" data-timer>Minuteur 2 min</button>'+row("Calculer un seuil de vote","seuil")+row("Orienter ou contrer une action","tactique")+row("Voir les interventions à ce stade","possibles")+row("Traiter une interruption","fiche/incident")+'</div>'+agendaAddForm()+liveDraftPanel();}
 function tactics(){
  const set=manoeuvres[phase.value]||manoeuvres.pending;
  return backLink()+lead("Orienter ou contrer une action",phase.value?phaseLabel():"Choisis l’étape pour adapter les options.")+phaseButton()+switchRole()+
@@ -206,6 +206,7 @@ function confirmStep(raw,label){
  const result=raw.split(":")[1];
  const field={main:"main",amend:"amend",sub:"sub"}[step.target];
  const draft=field?readDrafts()[contextByAssembly(instance.value)]?.[field]:"";
+ const who=field?readDrafts()[contextByAssembly(instance.value)]||{}:{};
  const pending=step.target==="appel"?state.appeal:step.target==="renvoi"?state.referral:step.target==="prealable"?state.prealable:step.secret?state.admission:null;
  const text=draft||pending?.text||"";
  const title=label.trim();
@@ -213,7 +214,7 @@ function confirmStep(raw,label){
  const isTextVote=["main","amend","sub"].includes(step.target);
  const tallyMatches=rule?state.tally?.rule===rule:isTextVote&&state.tally?.subject===draft?.trim()&&!!draft&&!["secret","prealable","ajournement","renvoiCS"].includes(state.tally.rule);
  const tally=tallyMatches?state.tally:null;
- if(!addEntry({title,text,vote:tally?"Relevé associé : "+tally.subject:undefined,relatedTally:tally?.id,kind:"Étape confirmée",stage:oldStage,result:step.outcome||result,
+ if(!addEntry({title,text,proposeur:who[field+"By"]||undefined,appuyeur:who[field+"Sec"]||undefined,vote:tally?"Relevé associé : "+tally.subject:undefined,relatedTally:tally?.id,kind:"Étape confirmée",stage:oldStage,result:step.outcome||result,
    target:step.target,parent:pending?.entry,quorum:pending?.quorum}))return;
  if(tally)delete state.tally;
  if(raw==="@autreQuestionExaminee")saveAssembly("ajournementQuestion",false);
@@ -252,7 +253,7 @@ function resumeMeeting(){
  go(procedureState().appeal?"fiche/I10":"direct");
 }
 function journalHtml(rows,readonly=false){
- return rows.length?rows.map(r=>'<article class="entry"><div class="stamp">'+esc(when(r.time))+' · '+esc(r.point)+'</div><h3>'+esc(r.title)+'</h3>'+(r.text?'<p>'+esc(r.text)+'</p>':'')+(r.owner||r.due?hint([r.owner,r.due].filter(Boolean).join(" · ")):"")+(r.kind==="Mandat"?(readonly?hint(r.done?"Terminé":"À faire"):'<label class="check"><input type="checkbox" data-done="'+esc(r.id)+'" '+(r.done?"checked":"")+'>Mandat terminé</label>'):"")+(readonly?"":'<button type="button" class="link danger small" data-del-entry="'+esc(r.id)+'">Supprimer</button>')+'</article>').join(""):hint("Les décisions et mandats consignés pendant la séance apparaissent ici.");
+ return rows.length?rows.map(r=>'<article class="entry"><div class="stamp">'+esc(when(r.time))+' · '+esc(r.point)+'</div><h3>'+esc(r.title)+'</h3>'+(r.text?'<p>'+esc(r.text)+'</p>':'')+(r.proposeur||r.appuyeur?hint([r.proposeur&&"Proposé par "+r.proposeur,r.appuyeur&&"Appuyé par "+r.appuyeur].filter(Boolean).join(" · ")):"")+(r.owner||r.due?hint([r.owner,r.due].filter(Boolean).join(" · ")):"")+(r.kind==="Mandat"?(readonly?hint(r.done?"Terminé":"À faire"):'<label class="check"><input type="checkbox" data-done="'+esc(r.id)+'" '+(r.done?"checked":"")+'>Mandat terminé</label>'):"")+(readonly?"":'<button type="button" class="link danger small" data-del-entry="'+esc(r.id)+'">Supprimer</button>')+'</article>').join(""):hint("Les décisions et mandats consignés pendant la séance apparaissent ici.");
 }
 function historical(){
  const list=histories.filter(h=>h.assembly===instance.value);
@@ -261,10 +262,10 @@ function historical(){
 function follow(){
  const rows=byAssembly("journal",[]),archives=byAssembly("archives",[]),notes=byAssembly("notes","");
  return lead("Suivi de l’assemblée",current().name)+
- '<div class="paper">'+fold("Consigner une décision ou un mandat",'<form id="entry-form"><label>Type<select name="kind"><option>Décision</option><option>Mandat</option><option>Note au procès-verbal</option><option>Rectification documentaire</option></select></label><label>Décision, action ou rectification<textarea name="title" required maxlength="2500"></textarea></label><label>Pour une rectification, heure ou moment réel</label><input aria-label="Moment réel" name="moment" maxlength="100"><label>Pour une rectification, source du relevé</label><input aria-label="Source du relevé" name="provenance" maxlength="350"><p id="entry-status" role="status"></p><div class="cols"><label>Responsable<input name="owner" maxlength="100"></label><label>Échéance<input type="date" name="due"></label></div><button class="primary">Consigner</button></form>',!rows.length)+'</div>'+
+ '<div class="paper">'+fold("Consigner une décision ou un mandat",'<form id="entry-form"><label>Type<select name="kind"><option>Décision</option><option>Mandat</option><option>Note au procès-verbal</option><option>Rectification documentaire</option></select></label><label>Décision, action ou rectification<textarea name="title" required maxlength="2500"></textarea></label><label>Pour une rectification, heure ou moment réel</label><input aria-label="Moment réel" name="moment" maxlength="100"><label>Pour une rectification, source du relevé</label><input aria-label="Source du relevé" name="provenance" maxlength="350"><p id="entry-status" role="status"></p><div class="cols"><label>Proposé par<input name="proposeur" list="noms-301" maxlength="80"></label><label>Appuyé par<input name="appuyeur" list="noms-301" maxlength="80"></label></div>'+namesDatalist()+'<div class="cols"><label>Responsable<input name="owner" maxlength="100"></label><label>Échéance<input type="date" name="due"></label></div><button class="primary">Consigner</button></form>',!rows.length)+'</div>'+
  '<h2>Journal de séance</h2>'+journalHtml(rows)+fold("Notes du secrétaire archiviste",'<label>Notes conservées sur cet appareil<textarea id="notes" maxlength="20000">'+esc(notes)+'</textarea></label>')+
  fold("Contrôles de clôture",DATA.closing.map(([t,p,s],i)=>checkRow(DATA.opening.length+agenda().length+i,t,p,s,["V01","M15","I17"][i])).join(""))+
- fold("Séances précédentes ("+archives.length+")",archives.map((s,ai)=>fold((s.seance?(s.seance.titre||dateLong(s.seance.date))+" · ":"")+"archivée le "+when(s.time),archiveTools(ai)+journalHtml(s.rows,true)+(s.notes?'<p>'+esc(s.notes)+'</p>':"")+Object.entries(s.drafts||{}).map(([n,d])=>fold((s.agenda||agenda())[Number(n)-1]?.[1]||"Textes sans point",Object.entries(d).map(([k,v])=>'<p><strong>'+esc(draftFields[k]||k)+'</strong> '+esc(v)+'</p>').join(""))).join(""))).join("")||hint("Aucune séance archivée."))+
+ fold("Séances précédentes ("+archives.length+")",archives.map((s,ai)=>fold((s.seance?(s.seance.titre||dateLong(s.seance.date))+" · ":"")+"archivée le "+when(s.time),archiveTools(ai)+journalHtml(s.rows,true)+(s.notes?'<p>'+esc(s.notes)+'</p>':"")+Object.entries(s.drafts||{}).map(([n,d])=>fold((s.agenda||agenda())[Number(n)-1]?.[1]||"Textes sans point",Object.entries(d).map(([k,v])=>'<p><strong>'+esc(draftLabel(k))+'</strong> '+esc(v)+'</p>').join(""))).join(""))).join("")||hint("Aucune séance archivée."))+
  fold("Questions enregistrées",historical())+exportPanel()+'<div class="shelf"><button class="secondary" data-new>Terminer et archiver la séance</button></div>';
 }
 let activeRoute="",previousRoutes=[];
