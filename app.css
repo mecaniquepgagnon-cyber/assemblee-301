@@ -82,3 +82,14 @@ body.split .bar,body.split nav>div,body.split main,body.split footer>div{max-wid
 .primary.small{min-height:38px;padding:6px 12px;font-size:.92rem}
 @media(max-width:1099px){#pv-pane,.pane-toggle{display:none!important}body.split{padding-left:0}}
 @media print{#pv-pane{position:static;width:auto;border:0}body.split{padding-left:0}header,nav,main,footer{display:none}}
+
+/* v20 · appel */
+.appel-list{list-style:none;padding:0;margin:8px 0}.appel-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:6px 0}
+.appel-row>span:first-child,.appel-row label>span{display:grid}.appel-row small{color:var(--muted);font-size:.9rem}
+.appel-row.is-present{border-left:4px solid #19634d}.appel-row.is-absent,.appel-row.is-avise{border-left:4px solid #b3261e}.appel-row.vacant{opacity:.6}
+.appel-btns{display:inline-flex;gap:4px;background:#e3e9ed;border-radius:8px;padding:3px}.appel-btns button{border:0;background:transparent;border-radius:6px;padding:8px 14px;min-height:42px;font-weight:700;color:var(--muted)}
+.appel-btns [data-st=present][aria-pressed=true]{background:#19634d;color:#fff}.appel-btns [data-st=absent][aria-pressed=true]{background:#b3261e;color:#fff}
+.appel-row .avise{width:100%;margin:2px 0 0;font-size:.95rem}
+.roster-row{display:grid;grid-template-columns:1fr 1fr auto;gap:6px;align-items:center;margin:4px 0}
+#guest-form{align-items:end}#guest-form button{align-self:end;margin-bottom:9px}
+@media(max-width:590px){.roster-row{grid-template-columns:1fr 1fr}.roster-row .check{grid-column:1/-1}#guest-form{grid-template-columns:1fr}}

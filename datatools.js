@@ -94,9 +94,9 @@ function openSeance(id){
 function archiveJournal(){
   const s=activeSeance();
   const archives=byAssembly("archives",[]);
-  archives.unshift({time:new Date().toISOString(),seance:s||null,agenda:agendaActive(),rows:byAssembly("journal",[]),notes:byAssembly("notes",""),notesPoints:byAssembly("notesPoints",{}),drafts:readDrafts(),checks:byAssembly("checked",[])});
+  archives.unshift({time:new Date().toISOString(),seance:s||null,agenda:agendaActive(),appel:appelSummary(),rows:byAssembly("journal",[]),notes:byAssembly("notes",""),notesPoints:byAssembly("notesPoints",{}),drafts:readDrafts(),checks:byAssembly("checked",[])});
   if(!saveAssembly("archives",archives))return false;
-  for(const [k,v] of Object.entries({journal:[],notes:"",notesPoints:{},checked:[],active:0,textes:{},interrompu:"",feedback:"",avantPause:"",amended:false,pointsContext:{},ajournementQuestion:null,procedure:{},seanceActive:""}))saveAssembly(k,v);
+  for(const [k,v] of Object.entries({journal:[],appel:{},notes:"",notesPoints:{},checked:[],active:0,textes:{},interrompu:"",feedback:"",avantPause:"",amended:false,pointsContext:{},ajournementQuestion:null,procedure:{},seanceActive:""}))saveAssembly(k,v);
   if(s)upsertSeance({id:s.id,statut:"terminee"});
   if(localRule?.assembly===instance.value)changeRule(null);
   setPhase("");
@@ -285,7 +285,7 @@ function pvModel(agenda,rows,prefix){
   return {points,extra,chrono};
 }
 const pvPrefix=meta=>meta.inst+"-"+meta.date.slice(2).replace(/-/g,"");
-function pvDocx({meta,agenda,rows,notes,drafts,notesPoints}){
+function pvDocx({meta,agenda,rows,notes,drafts,notesPoints,appel}){
   const F='<w:rFonts w:ascii="Arial Narrow" w:hAnsi="Arial Narrow" w:cs="Arial"/>';
   const run=(t,{b=false,sz=24,color=""}={})=>String(t).split("\n").map((part,i)=>(i?'<w:r><w:br/></w:r>':'')+'<w:r><w:rPr>'+F+(b?'<w:b/>':'')+(color?'<w:color w:val="'+color+'"/>':'')+'<w:sz w:val="'+sz+'"/></w:rPr><w:t xml:space="preserve">'+xmlEsc(part)+'</w:t></w:r>').join("");
   const para=(runs,{after=120,jc="both",ind=0,keep=false}={})=>'<w:p><w:pPr>'+(keep?'<w:keepNext/>':'')+'<w:spacing w:after="'+after+'"/>'+(ind?'<w:ind w:left="'+ind+'"/>':'')+'<w:jc w:val="'+jc+'"/></w:pPr>'+runs+'</w:p>';
@@ -295,7 +295,13 @@ function pvDocx({meta,agenda,rows,notes,drafts,notesPoints}){
   body.push(para(run(("Procès-verbal de l’"+instName(meta.inst)+(meta.lieu?", tenue au "+meta.lieu:"")+", en date du "+dateLong(meta.date)+(meta.heure?", à "+heureFr(meta.heure):"")).toUpperCase(),{b:true,sz:28}),{after:240}));
   body.push(para(run("Ouverture de la réunion : ",{b:true})+run("xx h xx",{b:true,color:"C00000"}),{after:240}));
   body.push(para(run("Étaient présents :",{b:true}),{after:120}));
-  body.push(para(run("[À compléter]",{color:"C00000"}),{after:240,ind:360}));
+  if(appel&&(appel.pres.length||appel.abs.length||appel.avise.length||appel.inv.length)){
+    appel.pres.forEach(p=>body.push(para(run(p),{after:20,ind:360,jc:"left"})));
+    if(appel.avise.length){body.push(para(run("Absences avisées :",{b:true}),{after:20}));appel.avise.forEach(p=>body.push(para(run(p),{after:20,ind:360,jc:"left"})));}
+    if(appel.abs.length){body.push(para(run("Absents :",{b:true}),{after:20}));appel.abs.forEach(p=>body.push(para(run(p),{after:20,ind:360,jc:"left"})));}
+    if(appel.inv.length){body.push(para(run("Invités :",{b:true}),{after:20}));appel.inv.forEach(p=>body.push(para(run(p),{after:20,ind:360,jc:"left"})));}
+    body.push(para("",{after:200}));
+  }else body.push(para(run("[À compléter]",{color:"C00000"}),{after:240,ind:360}));
   body.push(para(run("Points à l’ordre du jour :",{b:true}),{after:120}));
   agenda.forEach(([n,t],i)=>body.push(para(run((n||i+1)+". "+t.replace(/[.;\s]+$/,"")+(i===agenda.length-1?".":" ;")),{after:40,ind:/\./.test(n)?720:360})));
   body.push(para("",{after:240}));
@@ -370,11 +376,11 @@ function seanceText(meta,agenda,rows,notes){
 }
 function currentExport(){
   const s=activeSeance(),rows=byAssembly("journal",[]);
-  return {meta:seanceMeta(s,rows),agenda:agendaActive(),rows,notes:byAssembly("notes",""),drafts:readDrafts(),notesPoints:byAssembly("notesPoints",{})};
+  return {meta:seanceMeta(s,rows),agenda:agendaActive(),rows,notes:byAssembly("notes",""),drafts:readDrafts(),notesPoints:byAssembly("notesPoints",{}),appel:appelSummary()};
 }
 function archiveExport(i){
   const ar=byAssembly("archives",[])[i];if(!ar)return null;
-  return {meta:seanceMeta(ar.seance,ar.rows),agenda:ar.agenda||agendaActive(),rows:ar.rows||[],notes:ar.notes||"",drafts:ar.drafts||{},notesPoints:ar.notesPoints||{}};
+  return {meta:seanceMeta(ar.seance,ar.rows),agenda:ar.agenda||agendaActive(),rows:ar.rows||[],notes:ar.notes||"",drafts:ar.drafts||{},notesPoints:ar.notesPoints||{},appel:ar.appel||null};
 }
 async function shareText(text){
   try{if(navigator.share){await navigator.share({title:"Assemblée 301",text});return;}}catch(e){if(e?.name==="AbortError")return;}
