@@ -44,7 +44,7 @@ function appelPage(){
    '<form id="guest-form" class="guest-form cols"><label>Nom de l’invité<input name="nom" required maxlength="80" autocomplete="off"></label><label>Titre ou organisation<input name="titre" maxlength="100" placeholder="Ex. conseiller SCFP" autocomplete="off"></label><button class="secondary">Ajouter l’invité</button></form>'+
    '<div class="shelf"><button class="primary" type="button" data-appel-log>Consigner l’appel au journal</button></div>'+
    fold("Modifier la liste des dirigeants",'<form id="roster-form">'+r.ce.map((m,i)=>'<div class="roster-row"><input name="poste-'+i+'" value="'+esc(m.poste)+'" aria-label="Poste"><input name="nom-'+i+'" value="'+esc(m.nom)+'" placeholder="Nom" aria-label="Nom"><label class="check"><input type="checkbox" name="vacant-'+i+'"'+(m.vacant?" checked":"")+'> Vacant</label></div>').join("")+
-     hint("Les noms restent sur cet appareil et dans ta copie de sauvegarde. Ils ne sont jamais publiés sur GitHub.")+
+     hint("Les noms restent sur cet appareil, dans ta copie de sauvegarde et, si le partage en direct est activé, dans ton projet Supabase protégé par mot de passe. Ils ne sont jamais publiés sur GitHub.")+
      (r.invites.length?'<h3>Invités gardés</h3>'+r.invites.map(g=>'<p>'+esc(g.nom)+(g.titre?" · "+esc(g.titre):"")+' <button class="link danger small" type="button" data-guest-forget="'+esc(g.id)+'">Retirer</button></p>').join(""):"")+
      '<button class="primary">Enregistrer la liste</button></form>');
 }

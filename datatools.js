@@ -396,15 +396,17 @@ async function restoreBackup(file){
     const json=JSON.parse(await file.text());
     if(json.app!=="Assemblée 301"||typeof json.data!=="object")throw 0;
     const keys=Object.keys(json.data).filter(k=>k.startsWith("a301."));
-    if(!confirm("Remplacer toutes les données de cet appareil par la sauvegarde du "+new Date(json.date).toLocaleString("fr-CA")+" ("+keys.length+" éléments)?"))return;
+    const live=window.a301Sync&&a301Sync.connected();
+    if(!confirm("Remplacer toutes les données de cet appareil par la sauvegarde du "+new Date(json.date).toLocaleString("fr-CA")+" ("+keys.length+" éléments)?"+(live?" Le partage en direct est actif : les données de ton collègue seront remplacées aussi.":"")))return;
     for(const k of Object.keys(localStorage).filter(k=>k.startsWith("a301.")))localStorage.removeItem(k);
     for(const k of keys)localStorage.setItem(k,json.data[k]);
     location.hash="suivi";location.reload();
   }catch{toast("Ce fichier n’est pas une sauvegarde d’Assemblée 301.");}
 }
-function resetAll(){
-  if(!confirm("Effacer TOUTES les données d’Assemblée 301 sur cet appareil : séances, journaux, archives, notes et questions? Fais d’abord une copie de sauvegarde si tu veux les garder."))return;
+async function resetAll(){
+  if(!confirm("Effacer TOUTES les données d’Assemblée 301 sur cet appareil : séances, journaux, archives, notes et questions? Fais d’abord une copie de sauvegarde si tu veux les garder. Si le partage en direct est actif, tu seras déconnecté et les données en ligne ne seront pas touchées."))return;
   if(!confirm("Dernière confirmation : tout effacer? Cette action ne peut pas être annulée."))return;
+  if(window.a301Sync)await a301Sync.localOnly();
   for(const k of Object.keys(localStorage).filter(k=>k.startsWith("a301.")))localStorage.removeItem(k);
   try{sessionStorage.removeItem("a301.localRule");}catch{}
   location.hash="accueil";location.reload();

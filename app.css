@@ -102,3 +102,7 @@ body.split .bar,body.split nav>div,body.split main,body.split footer>div{max-wid
 .ap-name{flex:1;min-width:140px;font-weight:650;display:grid}.ap-name small{font-weight:400;color:var(--muted);font-size:.82rem}
 .ap-row .appel-btns button{min-height:34px;padding:4px 12px}.ap-avise{margin:0;font-size:.88rem}
 .ap-sub{margin:10px 0 2px!important}.ap-guest{display:grid;grid-template-columns:1fr 1fr auto;gap:6px;margin:6px 0 10px}.ap-guest input{padding:6px 8px}
+
+/* v22 partage en direct */
+.sync-pill{display:inline-flex;align-items:center;gap:6px;font-size:.86rem!important;padding:4px 10px;border-radius:999px;border:1px solid #ffffff55;white-space:nowrap}.sync-pill:before{content:"";width:8px;height:8px;border-radius:50%;background:#9fb0bf}.sync-pill[data-state=live]:before{background:#3ddc84}.sync-pill[data-state=pending]:before,.sync-pill[data-state=connecting]:before{background:#f5c04a}.sync-pill[data-state=offline]:before{background:#ff7a6b}.sync-pill:hover{text-decoration:none!important;background:#ffffff1a}
+@media(max-width:590px){.sync-pill{padding:3px 8px;font-size:.8rem!important}}

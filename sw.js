@@ -1,6 +1,6 @@
-const VERSION="assemblee-301-v21";
+const VERSION="assemblee-301-v22";
 const scope=self.registration.scope;
-const files=["index.html","app.css?v=21","data.js?v=15","logic.js","conseil.js?v=7","direct.js?v=7","parcours.js?v=15","guide.js?v=18","articles.js?v=15","presidence.js?v=13","procedure.js?v=15","scrutin.js?v=13","seance.js?v=13","datatools.js?v=20","live.js?v=19","pvpane.js?v=21","appel.js?v=21","app.js?v=21","chat.js?v=17","install.js?v=21","timer.js?v=18","app.webmanifest?v=14","pdfjs.js?v=17","pdfjs-worker.js?v=17","301.pdf","scfp.pdf","bourinot.pdf","aide-memoire.pdf","icon-192.png?v=14","icon-512.png?v=14","icon-maskable-512.png?v=14"];
+const files=["index.html","app.css?v=22","supabase.js?v=22","sync.js?v=22","data.js?v=15","logic.js","conseil.js?v=7","direct.js?v=7","parcours.js?v=15","guide.js?v=18","articles.js?v=15","presidence.js?v=13","procedure.js?v=15","scrutin.js?v=13","seance.js?v=13","datatools.js?v=22","live.js?v=19","pvpane.js?v=21","appel.js?v=22","app.js?v=22","chat.js?v=17","install.js?v=22","timer.js?v=18","app.webmanifest?v=14","pdfjs.js?v=17","pdfjs-worker.js?v=17","301.pdf","scfp.pdf","bourinot.pdf","aide-memoire.pdf","icon-192.png?v=14","icon-512.png?v=14","icon-maskable-512.png?v=14"];
 const urls=files.map(name=>new URL(name,scope).href);
 const index=urls[0];
 function contentType(asset){
