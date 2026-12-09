@@ -338,3 +338,50 @@ liveFollow.pointObligatoire=[["Déplacer plutôt le point","M19"],["Contester la
 liveFollow.cotisationDeguisee=[["Vérifier l’avis requis","I09"],["Vérifier la compétence","I18"]];
 liveTrees.blocage.choices.push(["On propose d’ajourner le débat","ajournementDebat"]);
 liveTrees.revenir.choices.push(["La même proposition revient dans la séance","memeQuestion"]);
+
+// v23 : tactiques ajoutées à la vérification complète (accès, enregistrement, compétence exclusive)
+const manoeuvres23 = {
+  enregistrementNonAutorise:{
+    base:"I06", title:"Un membre filme ou diffuse l’assemblée en direct", en:"Unauthorized recording or live stream",
+    chair:"Nos assemblées sont privées. Seul l’enregistrement audiovisuel officiel du Syndicat est autorisé (16.01). Je vous demande de cesser d’enregistrer ou de diffuser maintenant.",
+    member:"Question de règlement. Une personne enregistre ou diffuse l’assemblée. L’article 16.01 ne permet que l’enregistrement officiel du Syndicat.",
+    trap:"La présidence peut exiger l’arrêt, mais pas saisir un téléphone ni forcer l’effacement. Si la personne refuse, appliquer 16.05.1 puis 16.05.2 : perte du droit de parole ou expulsion, sous réserve de l’acceptation de la majorité des membres actifs présents. Une diffusion faite dans le but de nuire peut faire l’objet d’une plainte (37.01, 11)), mais pas d’une sanction décidée sur-le-champ par l’assemblée.",
+    archive:"Consigner l’heure, le constat, la demande de cesser, la réponse, toute mesure du 16.05.2 avec son résultat et toute plainte annoncée. Ne pas inscrire de nom au PV sans nécessité.",
+    ref:"301, art. 16.01, 16.05.1, 16.05.2, 16.08 et 37.01",
+    conditions:["Non pour le rappel","Oui, question de règlement","Non","Sans objet","Majorité des membres actifs présents pour une mesure du 16.05.2"],
+    keys:"filmer l assemblee;enregistrer l assemblee;diffuser en direct;live facebook;facebook live;enregistrement audio;cellulaire qui filme;telephone qui enregistre;diffusion sur les reseaux"
+  },
+  admissionContestee:{
+    base:"I14", title:"Des personnes non identifiées ou non membres sont dans la salle", en:"Admission and identification of attendees",
+    chair:"Seuls les membres et les personnes dûment autorisées peuvent assister (16.01). Je demande aux personnes qui ne sont pas inscrites de se présenter à l’accueil avec une pièce d’identité avec photo émise par une autorité gouvernementale.",
+    member:"Question de règlement. Des personnes présentes ne semblent pas avoir été admises selon l’article 16.01. Je demande une vérification.",
+    trap:"La vérification se fait à l’accueil, avant le vote, sans débat de fond dans la salle. Les invités autorisés n’ont ni carton ni droit de vote. Le carton distinctif n’est remis qu’aux membres actifs concernés à l’inscription (16.10). Les membres retraités peuvent assister aux AGA et AGO sans parole ni vote, sauf les cas du 6.02.1 (6.02 B)). Si un vote est déjà en cours, traiter d’abord le décompte (voteHabilite).",
+    archive:"Consigner l’heure, le nombre de personnes vérifiées, celles qui ont quitté, l’effet sur le quorum et sur tout vote déjà pris.",
+    ref:"301, art. 6.02, 16.01, 16.02, 16.08 et 16.10",
+    conditions:["Non pour le rappel","Oui, question de règlement","Non","Sans objet","Aucun vote : vérification"],
+    keys:"pas membre dans la salle;non membre;personne non inscrite;verifier les cartes;piece d identite;intrus;faire sortir les non membres;qui est dans la salle;carte de membre"
+  },
+  competenceExclusive:{
+    base:"I18", title:"On veut voter une grève, un mandat ou une entente en assemblée générale", en:"Matter reserved to another assembly",
+    chair:"Cette décision relève du mandat exclusif de l’assemblée d’accréditation, d’arrondissement ou de service extraordinaire (12.01). Cette assemblée-ci peut en débattre, mais elle ne peut pas trancher. Je déclare la proposition irrecevable sous cette forme.",
+    member:"Question de règlement. L’article 12.01 réserve ce type de décision à l’assemblée extraordinaire de l’accréditation visée. Je demande une décision sur la recevabilité.",
+    trap:"La manœuvre passe souvent par les affaires nouvelles d’une AGO, quand la salle est mobilisée. L’AGO peut adopter une recommandation ou demander la convocation, mais pas le mandat de grève, le mandat de négociation, la ratification ou l’entente. Le vote secret serait de toute façon obligatoire (16.10), et l’assemblée compétente se convoque selon 12.02 et 12.03. Contester l’interprétation va au CE (19.03.1 C)).",
+    archive:"Consigner le libellé, l’article invoqué, la décision sur la recevabilité, la voie indiquée et toute demande de convocation.",
+    ref:"301, art. 9.03, 12.01, 12.02, 12.03, 16.08, 16.10 et 19.03.1 C)",
+    conditions:["Oui pour la motion","Oui, question de règlement","Sur la recevabilité","Sans objet","Présidence : recevabilité"],
+    keys:"voter la greve en assemblee generale;mandat de greve aux affaires nouvelles;voter la greve ce soir;ratifier l entente ici;voter le mandat de negociation;adopter l entente de principe en ago;greve en ago"
+  }
+};
+for (const [id,{keys,...entry}] of Object.entries(manoeuvres23)) {
+  liveExtras[id]=entry; liveLabels[id]=[entry.title,entry.title]; aliases[id]=keys;
+}
+liveGroups.floor[1]+=" enregistrementNonAutorise";
+liveGroups.meeting[1]+=" admissionContestee";
+liveGroups.authority[1]+=" competenceExclusive";
+liveMoments.opening.push("admissionContestee");
+liveMoments.before.push("competenceExclusive");
+liveMoments.paused.push("enregistrementNonAutorise");
+liveFollow.enregistrementNonAutorise=[["La personne refuse d’obtempérer","I06"],["Contester la décision","appel"]];
+liveFollow.admissionContestee=[["Un vote compte une personne non habilitée","voteHabilite"],["Le quorum est en doute","I10"]];
+liveFollow.competenceExclusive=[["Proposer plutôt une recommandation","M01"],["Contester l’interprétation","I08"]];
+liveTrees.incident.choices.push(["Quelqu’un filme ou diffuse l’assemblée","enregistrementNonAutorise"],["Des non-membres sont dans la salle","admissionContestee"]);

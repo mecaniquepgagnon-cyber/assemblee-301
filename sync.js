@@ -14,25 +14,42 @@ const meta=()=>rd("a301sync.ts",{}),pend=()=>rd("a301sync.pending",{});
 let DEV=oGet.call(LS,"a301sync.device");
 if(!DEV){DEV=(crypto.randomUUID?crypto.randomUUID():String(Math.random()).slice(2));try{oSet.call(LS,"a301sync.device",DEV);}catch{}}
 let applying=false,paused=false;
+// Horodatage unique : microsecondes simulées + hasard, pour éviter deux écritures au même instant.
+const stamp=()=>Date.now()*1000+Math.floor(Math.random()*1000);
 
 function touched(k){
   if(applying||paused||!syncable(k))return;
   const m=meta(),p=pend();
-  m[k]=Math.max(Date.now(),(m[k]||0)+1);p[k]=1;
+  m[k]=Math.max(stamp(),(m[k]||0)+1);p[k]=1;
   wr("a301sync.ts",m);wr("a301sync.pending",p);
   scheduleFlush();
 }
+const isJournal=k=>/^a301\.journal\./.test(k);
+const isTomb=k=>/^a301\.journalSuppr\./.test(k);
+const tombOf=k=>k.replace("a301.journal.","a301.journalSuppr.");
+const idsOf=str=>{try{const a=JSON.parse(str);return Array.isArray(a)?a.map(x=>x&&x.id).filter(Boolean):[];}catch{return [];}};
+// Mémorise les entrées supprimées du journal, pour qu'une fusion ne les fasse pas réapparaître.
+function trackDeletes(k,before,after){
+  if(applying||paused||!isJournal(k))return;
+  const gone=new Set(idsOf(before)),now=idsOf(after);now.forEach(id=>gone.delete(id));
+  const tk=tombOf(k);let t=idsOf2(oGet.call(LS,tk));const back=now.filter(id=>t.includes(id));
+  if(!gone.size&&!back.length)return;
+  t=t.filter(id=>!back.includes(id));gone.forEach(id=>{if(!t.includes(id))t.push(id);});
+  if(t.length>3000)t=t.slice(-3000);
+  LS.setItem(tk,JSON.stringify(t));
+}
+const idsOf2=str=>{try{const a=JSON.parse(str);return Array.isArray(a)?a.filter(x=>typeof x==="string"):[];}catch{return [];}};
 S.setItem=function(k,v){
   if(this!==LS)return oSet.call(this,k,v);
   const before=oGet.call(this,k);
   oSet.call(this,k,v);
-  if(before!==String(v))touched(k);
+  if(before!==String(v)){trackDeletes(k,before,String(v));touched(k);}
 };
 S.removeItem=function(k){
   if(this!==LS)return oRem.call(this,k);
-  const had=oGet.call(this,k)!==null;
+  const before=oGet.call(this,k);
   oRem.call(this,k);
-  if(had)touched(k);
+  if(before!==null){trackDeletes(k,before,"[]");touched(k);}
 };
 
 /* ---------- Connexion ---------- */
@@ -96,8 +113,8 @@ async function pull(){
   const m=meta(),p=pend(),remote=new Map();
   for(const r of data||[])remote.set(r.cle,Number(r.maj)||0);
   const need=[];
-  for(const [k,rm] of remote){if(!syncable(k))continue;const l=m[k]||0;if(rm>l&&!(p[k]&&l>=rm))need.push(k);else if(l>rm)p[k]=1;}
-  for(let i=0;i<LS.length;i++){const k=LS.key(i);if(syncable(k)&&!remote.has(k)){if(!m[k])m[k]=Date.now();p[k]=1;}}
+  for(const [k,rm] of remote){if(!syncable(k))continue;const l=m[k]||0;if((rm>l&&!(p[k]&&l>=rm))||(mergeable(k)&&rm!==l))need.push(k);else if(l>rm)p[k]=1;}
+  for(let i=0;i<LS.length;i++){const k=LS.key(i);if(syncable(k)&&!remote.has(k)){if(!m[k])m[k]=stamp();p[k]=1;}}
   wr("a301sync.ts",m);wr("a301sync.pending",p);
   let changed=false;
   for(let i=0;i<need.length;i+=40){
@@ -108,19 +125,49 @@ async function pull(){
   if(changed)refreshUI();
   await flush();
 }
+// Journal : fusion par identifiant (union des deux versions, moins les entrées supprimées),
+// pour que deux ajouts presque simultanés ne s'écrasent pas.
+const mergeable=k=>isJournal(k)||isTomb(k);
+function mergeVals(k,localStr,remoteStr,preferLocal){
+  if(isTomb(k)){const u=[...new Set([...idsOf2(remoteStr),...idsOf2(localStr)])];return JSON.stringify(u.slice(-3000));}
+  let L,R;try{L=JSON.parse(localStr)||[];R=JSON.parse(remoteStr)||[];}catch{return null;}
+  if(!Array.isArray(L)||!Array.isArray(R))return null;
+  const dead=new Set(idsOf2(oGet.call(LS,tombOf(k))));
+  const map=new Map();
+  for(const x of (preferLocal?[...R,...L]:[...L,...R]))if(x&&x.id)map.set(x.id,x);
+  return JSON.stringify([...map.values()].filter(x=>!dead.has(x.id)).sort((x,y)=>String(y.time||"").localeCompare(String(x.time||""))));
+}
+function pruneJournal(tk){
+  const jk=tk.replace("a301.journalSuppr.","a301.journal."),cur=oGet.call(LS,jk);if(cur===null)return;
+  const dead=new Set(idsOf2(oGet.call(LS,tk)));let a;try{a=JSON.parse(cur);}catch{return;}
+  if(!Array.isArray(a))return;const b=a.filter(x=>!(x&&dead.has(x.id)));
+  if(b.length!==a.length){applying=true;try{oSet.call(LS,jk,JSON.stringify(b));}catch{}applying=false;}
+}
 function apply(r){
   const k=r.cle,rm=Number(r.maj)||0;if(!syncable(k))return false;
   const m=meta(),p=pend();
-  if((m[k]||0)>=rm&&p[k])return false;
+  if(mergeable(k)&&r.valeur!=null&&oGet.call(LS,k)!==null){
+    const local=oGet.call(LS,k),merged=mergeVals(k,local,r.valeur,!!p[k]);
+    if(merged!==null){
+      applying=true;try{oSet.call(LS,k,merged);}catch{}applying=false;
+      if(isTomb(k))pruneJournal(k);
+      if(merged!==r.valeur){m[k]=Math.max(stamp(),rm+1,(m[k]||0)+1);p[k]=1;scheduleFlush();}
+      else{m[k]=Math.max(m[k]||0,rm);delete p[k];}
+      wr("a301sync.ts",m);wr("a301sync.pending",p);
+      return merged!==local;
+    }
+  }
+  if((m[k]||0)>=rm)return false;
   applying=true;
   try{if(r.valeur===null||r.valeur===undefined)oRem.call(LS,k);else oSet.call(LS,k,r.valeur);}catch{}
   applying=false;
   m[k]=rm;delete p[k];wr("a301sync.ts",m);wr("a301sync.pending",p);
+  if(isTomb(k))pruneJournal(k);
   return true;
 }
 async function onRemote(row){
   if(!row.cle||row.appareil===DEV||!syncable(row.cle))return;
-  const rm=Number(row.maj)||0;if((meta()[row.cle]||0)>=rm)return;
+  const rm=Number(row.maj)||0;if((meta()[row.cle]||0)>=rm&&!mergeable(row.cle))return;
   try{
     let r=row;
     if(!("valeur" in row)){const {data,error}=await sb.from(T).select("cle,valeur,maj").eq("cle",row.cle).maybeSingle();if(error||!data)return;r=data;}
@@ -130,15 +177,30 @@ async function onRemote(row){
 function scheduleFlush(){if(!user)return;clearTimeout(flushTimer);flushTimer=setTimeout(flush,450);paintPill();}
 async function flush(){
   if(!sb||!user||flushing)return;
-  const p=pend(),keys=Object.keys(p).filter(syncable);
+  let uiChanged=false;
+  const p=pend(),keys=Object.keys(p).filter(syncable).sort((a,b)=>isTomb(b)-isTomb(a));
   if(!keys.length){if(state==="pending")setState("live");return;}
   flushing=true;
+  // Journal : relire la version du serveur juste avant d'écrire, puis fusionner.
+  const mk=keys.filter(k=>mergeable(k)&&oGet.call(LS,k)!==null);
+  if(mk.length){
+    try{
+      const {data:srv,error:e0}=await sb.from(T).select("cle,valeur,maj").in("cle",mk);
+      if(!e0)for(const r of (srv||[]).sort((a,b)=>isTomb(b.cle)-isTomb(a.cle))){
+        if(r.valeur==null)continue;
+        const merged=mergeVals(r.cle,oGet.call(LS,r.cle),r.valeur,true);
+        if(merged&&merged!==oGet.call(LS,r.cle)){applying=true;try{oSet.call(LS,r.cle,merged);}catch{}applying=false;if(isTomb(r.cle))pruneJournal(r.cle);uiChanged=true;}
+        const mm=meta();if((mm[r.cle]||0)<=Number(r.maj)){mm[r.cle]=Number(r.maj)+1;wr("a301sync.ts",mm);}
+      }
+    }catch{}
+  }
   const m=meta();
-  const rows=keys.map(k=>({cle:k,valeur:oGet.call(LS,k),maj:m[k]||Date.now(),appareil:DEV}));
+  const rows=keys.map(k=>({cle:k,valeur:oGet.call(LS,k),maj:m[k]||stamp(),appareil:DEV}));
   let ok=false;
   try{const {error}=await sb.from(T).upsert(rows,{onConflict:"cle"});if(error)throw error;ok=true;}
   catch(e){lastError=msg(e);}
   flushing=false;
+  if(uiChanged)refreshUI();
   if(ok){
     const p2=pend(),m2=meta();for(const r of rows)if((m2[r.cle]||0)===r.maj)delete p2[r.cle];
     wr("a301sync.pending",p2);
